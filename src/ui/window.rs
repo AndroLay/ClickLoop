@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crate::clicker::Runner;
-use crate::config::{Hotkey, Settings};
+use crate::config::{Hotkey, Settings, ThemeMode};
 use crate::r#macro::{self, Player};
 use crate::theme::Theme;
 use crate::win32::*;
@@ -48,8 +48,7 @@ pub(super) struct Ui {
     pub(super) macro_save_btn: HWND,
     pub(super) macro_clear_btn: HWND,
     pub(super) macro_loop_btn: HWND,
-    /// Mode gelap aktif. Disimpan di clickloop.ini, bukan di profil.
-    pub(super) dark: bool,
+    pub(super) theme_mode: ThemeMode,
     /// Pilihan segmen: tombol mouse, tipe klik, pemicu, dan posisi.
     pub(super) button: u32,
     pub(super) kind: u32,
@@ -101,7 +100,7 @@ pub(super) struct Ui {
 impl Ui {
     pub(super) unsafe fn new(s: &Settings) -> Self {
         // Palet harus sudah benar sebelum Theme::new membuat kuas.
-        crate::theme::set_dark(s.dark);
+        crate::theme::set_dark(s.theme_mode.is_dark(system_apps_dark()));
         Ui {
             runner: Runner::new(),
             player: Player::new(),
@@ -129,7 +128,7 @@ impl Ui {
             macro_save_btn: null_mut(),
             macro_clear_btn: null_mut(),
             macro_loop_btn: null_mut(),
-            dark: s.dark,
+            theme_mode: s.theme_mode,
             button: s.button,
             kind: s.kind,
             trig: trig_of(s),

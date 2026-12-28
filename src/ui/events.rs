@@ -14,8 +14,8 @@ use super::actions::{
     finish_record, invalidate_pill, load_macro, load_profile, next_start_note, playing_status,
     primary_action, ready_text, redraw, redraw_group, redraw_macro_info, redraw_rect,
     refresh_enabled, refresh_macro_buttons, refresh_start, running_status, save_macro,
-    save_profile, set_mode, set_pos, set_status, set_tab, set_topmost, shutdown, start_pick, tick,
-    toggle_play, toggle_record, toggle_run, toggle_theme, End,
+    save_profile, set_mode, set_pos, set_status, set_tab, set_topmost, shutdown, start_pick,
+    sync_system_theme, tick, toggle_play, toggle_record, toggle_run, toggle_theme, End,
 };
 use super::draw::{draw_item, paint};
 use super::layout::*;
@@ -23,6 +23,8 @@ use super::settings::{low_interval_warning, update_rate};
 use super::tray::{on_tray_message, readd_tray, restore, to_tray};
 use super::window::{ui_of, Ui, UiCell};
 use super::{taskbar_created_msg, WM_RESTORE_APP};
+
+const WM_SYNC_THEME: u32 = WM_APP + 6;
 
 /// Menghancurkan semua kontrol anak jendela.
 unsafe fn destroy_children(h: HWND) {
@@ -138,6 +140,17 @@ pub(super) unsafe extern "system" fn wnd_proc(h: HWND, msg: u32, w: WPARAM, l: L
             0
         }
         WM_ERASEBKGND => 1,
+        WM_SETTINGCHANGE | WM_THEMECHANGED => {
+            // Tunda sampai pesan saat ini selesai agar kuas yang masih dipakai tidak dilepas.
+            PostMessageW(h, WM_SYNC_THEME, 0, 0);
+            DefWindowProcW(h, msg, w, l)
+        }
+        WM_SYNC_THEME => {
+            if let Some(ui) = ui_of(h) {
+                sync_system_theme(h, &ui);
+            }
+            0
+        }
         WM_PAINT => {
             if let Some(ui) = ui_of(h) {
                 if let Ok(u) = ui.try_borrow() {

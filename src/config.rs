@@ -32,6 +32,34 @@ impl Hotkey {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThemeMode {
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    pub fn is_dark(self, system_dark: bool) -> bool {
+        match self {
+            Self::System => system_dark,
+            Self::Light => false,
+            Self::Dark => true,
+        }
+    }
+
+    /// Kembali mengikuti Windows saat pengguna memilih warna yang sama.
+    pub fn for_selection(dark: bool, system_dark: bool) -> Self {
+        if dark == system_dark {
+            Self::System
+        } else if dark {
+            Self::Dark
+        } else {
+            Self::Light
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Settings {
     pub hours: u32,
@@ -80,8 +108,8 @@ pub struct Settings {
     pub rec_key: Hotkey,
     pub play_key: Hotkey,
     pub topmost: bool,
-    /// Mode gelap; hanya disimpan di pengaturan utama.
-    pub dark: bool,
+    /// Preferensi tema hanya disimpan di pengaturan utama.
+    pub theme_mode: ThemeMode,
     /// Posisi kiri-atas jendela terakhir (piksel fisik).
     pub win_pos: Option<(i32, i32)>,
 }
@@ -118,7 +146,7 @@ impl Default for Settings {
             rec_key: Hotkey::plain(0x78),   // F9
             play_key: Hotkey::plain(0x79),  // F10
             topmost: false,
-            dark: false,
+            theme_mode: ThemeMode::System,
             win_pos: None,
         }
     }
@@ -221,6 +249,7 @@ fn fkey(v: &str, def: Hotkey) -> Hotkey {
 /// Membaca teks pengaturan. Baris rusak dilewati; nilai di-clamp.
 fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
+    let mut theme = None;
     for line in text.lines() {
         let Some((k, v)) = line.split_once('=') else {
             continue;
@@ -259,11 +288,20 @@ fn parse(text: &str) -> Settings {
             "hk_mulai" => s.start_key = fkey(v, s.start_key),
             "hk_posisi" => s.pick_key = fkey(v, s.pick_key),
             "topmost" => s.topmost = flag(v),
-            "dark" => s.dark = flag(v),
+            // Versi lama otomatis menyimpan dark=0 walau tema belum pernah dipilih.
+            "dark" if flag(v) => s.theme_mode = ThemeMode::Dark,
+            "theme" => {
+                theme = Some(match v {
+                    "light" => ThemeMode::Light,
+                    "dark" => ThemeMode::Dark,
+                    _ => ThemeMode::System,
+                });
+            }
             "window" => s.win_pos = pair(v),
             _ => {}
         }
     }
+    s.theme_mode = theme.unwrap_or(s.theme_mode);
     let keys_all = [s.start_key, s.pick_key, s.rec_key, s.play_key];
     let has_dup = (0..keys_all.len()).any(|i| keys_all[i + 1..].contains(&keys_all[i]));
     if has_dup {
@@ -338,7 +376,11 @@ fn to_text(s: &Settings, window: bool) -> String {
     );
     if window {
         // Tema hanya untuk pengaturan utama, bukan profil.
-        text.push_str(&format!("dark={}\n", s.dark as u32));
+        text.push_str(match s.theme_mode {
+            ThemeMode::System => "theme=system\n",
+            ThemeMode::Light => "theme=light\n",
+            ThemeMode::Dark => "theme=dark\n",
+        });
         if let Some((x, y)) = s.win_pos {
             text.push_str(&format!("window={x},{y}\n"));
         }
@@ -379,10 +421,10 @@ pub fn apply_args(s: &mut Settings, args: &[String]) -> Result<bool, String> {
     }
     if let Some(path) = profile_path {
         let win = s.win_pos;
-        let dark = s.dark;
+        let theme_mode = s.theme_mode;
         *s = read_file(Path::new(path)).ok_or_else(|| format!("Cannot read profile: {path}"))?;
         s.win_pos = win;
-        s.dark = dark;
+        s.theme_mode = theme_mode;
     }
     let mut start = false;
     let mut i = 0;
@@ -429,6 +471,39 @@ pub fn apply_args(s: &mut Settings, args: &[String]) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn theme_defaults_to_windows_and_migrates_legacy_settings() {
+        assert_eq!(Settings::default().theme_mode, ThemeMode::System);
+        assert_eq!(parse("dark=0").theme_mode, ThemeMode::System);
+        assert_eq!(parse("dark=1").theme_mode, ThemeMode::Dark);
+        assert_eq!(parse("theme=invalid").theme_mode, ThemeMode::System);
+        assert_eq!(parse("theme=system\ndark=1").theme_mode, ThemeMode::System);
+    }
+
+    #[test]
+    fn theme_round_trips_only_in_main_settings() {
+        for theme_mode in [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark] {
+            let s = Settings {
+                theme_mode,
+                ..Settings::default()
+            };
+            assert_eq!(parse(&to_text(&s, true)).theme_mode, theme_mode);
+            assert!(!to_text(&s, false).contains("theme="));
+        }
+    }
+
+    #[test]
+    fn matching_windows_restores_automatic_theme_changes() {
+        for system_dark in [false, true] {
+            let manual = ThemeMode::for_selection(!system_dark, system_dark);
+            assert_eq!(manual.is_dark(false), !system_dark);
+            assert_eq!(manual.is_dark(true), !system_dark);
+            let auto = ThemeMode::for_selection(system_dark, system_dark);
+            assert!(!auto.is_dark(false));
+            assert!(auto.is_dark(true));
+        }
+    }
 
     #[test]
     fn parse_clamps_validates_hotkeys_and_handles_legacy_keys() {
@@ -484,7 +559,7 @@ window=100,200
         // Ctrl+Shift+K (mods = 3) sah.
         assert_eq!(s.pick_key, Hotkey { vk: 75, mods: 3 });
         assert!(s.topmost);
-        assert!(s.dark);
+        assert_eq!(s.theme_mode, ThemeMode::Dark);
         assert_eq!(s.win_pos, Some((100, 200)));
     }
 
@@ -507,7 +582,7 @@ window=100,200
     }
 
     #[test]
-    fn apply_args_profile_preserves_dark_and_win_pos_and_allows_overrides() {
+    fn apply_args_profile_preserves_theme_and_win_pos_and_allows_overrides() {
         let dir = std::env::temp_dir();
         let prof = dir.join(format!("clickloop_test_profile_{}.ini", std::process::id()));
         let p = Settings {
@@ -519,7 +594,7 @@ window=100,200
         save_file(&prof, &p).unwrap();
 
         let mut s = Settings {
-            dark: true,
+            theme_mode: ThemeMode::Dark,
             win_pos: Some((50, 60)),
             ..Default::default()
         };
@@ -542,7 +617,7 @@ window=100,200
         let _ = fs::remove_file(&prof);
 
         assert!(start);
-        assert!(s.dark);
+        assert_eq!(s.theme_mode, ThemeMode::Dark);
         assert_eq!(s.win_pos, Some((50, 60)));
         assert!(s.topmost);
         assert_eq!(s.interval_ms(), 65_432);

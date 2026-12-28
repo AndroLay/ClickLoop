@@ -29,6 +29,7 @@ pub const WM_PAINT: u32 = 0x000F;
 pub const WM_CLOSE: u32 = 0x0010;
 pub const WM_ERASEBKGND: u32 = 0x0014;
 pub const WM_SHOWWINDOW: u32 = 0x0018;
+pub const WM_SETTINGCHANGE: u32 = 0x001A;
 pub const WM_SETFONT: u32 = 0x0030;
 pub const WM_DRAWITEM: u32 = 0x002B;
 pub const WM_NCDESTROY: u32 = 0x0082;
@@ -53,6 +54,7 @@ pub const WM_MBUTTONUP: u32 = 0x0208;
 pub const WM_MOUSEWHEEL: u32 = 0x020A;
 pub const WM_MOUSELEAVE: u32 = 0x02A3;
 pub const WM_HOTKEY: u32 = 0x0312;
+pub const WM_THEMECHANGED: u32 = 0x031A;
 pub const WM_USER: u32 = 0x0400;
 pub const WM_APP: u32 = 0x8000;
 pub const SIZE_MINIMIZED: usize = 1;
@@ -648,6 +650,41 @@ extern "system" {
     pub fn SetFocus(h: HWND) -> HWND;
     pub fn IsWindowVisible(h: HWND) -> i32;
     pub fn GetWindow(h: HWND, cmd: u32) -> HWND;
+}
+
+#[link(name = "advapi32")]
+extern "system" {
+    fn RegGetValueW(
+        key: HANDLE,
+        subkey: *const u16,
+        value: *const u16,
+        flags: u32,
+        value_type: *mut u32,
+        data: *mut c_void,
+        size: *mut u32,
+    ) -> i32;
+}
+
+/// Windows membedakan tema aplikasi dari tema taskbar. Gunakan terang bila nilai tidak tersedia.
+pub fn system_apps_dark() -> bool {
+    const HKEY_CURRENT_USER: HANDLE = 0x8000_0001u32 as i32 as isize as HANDLE;
+    const RRF_RT_REG_DWORD: u32 = 0x10;
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let name = wide("AppsUseLightTheme");
+    let mut light = 1u32;
+    let mut size = size_of::<u32>() as u32;
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            std::ptr::from_mut(&mut light).cast(),
+            &mut size,
+        )
+    };
+    result == 0 && size == size_of::<u32>() as u32 && light == 0
 }
 
 #[link(name = "dwmapi")]

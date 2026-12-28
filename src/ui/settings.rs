@@ -106,7 +106,7 @@ pub(super) unsafe fn read_settings(ui: &Ui) -> Settings {
         rec_key: ui.rec_key,
         play_key: ui.play_key,
         topmost: ui.topmost,
-        dark: ui.dark,
+        theme_mode: ui.theme_mode,
         win_pos: ui.win_pos,
     }
 }
