@@ -198,9 +198,9 @@ unsafe fn segment(h: HWND, segs: &mut [HWND; 14], g: usize) {
 
 /// Membuat semua kontrol jendela utama dan menerapkan keadaan awal.
 pub(super) unsafe fn build(h: HWND, ui: &UiCell, s: &Settings) {
-    let (body, small, dark, topmost) = {
+    let (body, small, topmost) = {
         let u = ui.borrow();
-        (u.theme.body, u.theme.small, u.dark, u.topmost)
+        (u.theme.body, u.theme.small, u.topmost)
     };
     let mut ctl = [null_mut(); 18];
     let mut segs = [null_mut(); 14];
@@ -280,7 +280,7 @@ pub(super) unsafe fn build(h: HWND, ui: &UiCell, s: &Settings) {
         u.macro_loop_btn = macro_loop_btn;
     }
 
-    apply_titlebar(h, dark);
+    apply_titlebar(h, th::is_dark());
     if topmost {
         set_topmost(h, true);
     }

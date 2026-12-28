@@ -11,6 +11,10 @@ ClickLoop uses a balanced 2-tab Fluent window (`580 × 540`) with Light and Dark
 - **Header bar:** App icon &amp; title, mode switcher (**Auto Clicker** | **Record &amp; Play**), live status pill (`Ready`, `Countdown`, `Running`, `Recording`, `Playing`, `Paused`), theme toggle (Light/Dark), and **Always on top** pin button.
 - **Footer bar:** Live status/warning message on the left; **Mini mode** button and an adaptive primary action button on the right (`Start (F6)` in Auto Clicker tab, or `Record (F9)` / `Play (F10)` / `Stop` in Record &amp; Play tab).
 
+ClickLoop follows the Windows app mode by default and updates when you change it in Windows Settings. Use the sun or moon button to switch themes. Switching back to the current Windows app mode restores automatic updates.
+
+The main `clickloop.ini` file stores `theme=system`, `theme=light`, or `theme=dark`. On upgrade, the old default `dark=0` follows Windows and `dark=1` keeps Dark mode.
+
 ---
 
 ## 2. Auto Clicker Mode

@@ -4,7 +4,7 @@ use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 
 use crate::clicker::{PAUSE_FOCUS_LOST, PAUSE_WAIT_TARGET, STOP_CORNER, STOP_SHAKE};
-use crate::config::{self, MAX_POINTS, MIN_POINTS};
+use crate::config::{self, ThemeMode, MAX_POINTS, MIN_POINTS};
 use crate::keys;
 use crate::picker;
 use crate::r#macro::{self, PlayConfig};
@@ -1194,21 +1194,40 @@ pub(super) unsafe fn apply_titlebar(h: HWND, dark: bool) {
     );
 }
 
+unsafe fn apply_theme(h: HWND, ui: &UiCell, dark: bool) {
+    if dark == crate::theme::is_dark() {
+        return;
+    }
+    {
+        let mut u = ui.borrow_mut();
+        crate::theme::set_dark(dark);
+        u.theme.refresh();
+    }
+    apply_titlebar(h, dark);
+    // Windows 10 sometimes defers the new color until the active state changes.
+    // Force a title bar repaint by toggling activation, then restore it without moving focus.
+    let active = GetForegroundWindow() == h;
+    SendMessageW(h, WM_NCACTIVATE, (!active) as WPARAM, 0);
+    SendMessageW(h, WM_NCACTIVATE, active as WPARAM, 0);
+    redraw_all(h, ui);
+}
+
+pub(super) unsafe fn sync_system_theme(h: HWND, ui: &UiCell) {
+    if ui.borrow().theme_mode == ThemeMode::System {
+        apply_theme(h, ui, system_apps_dark());
+    }
+}
+
 /// Mengganti mode terang/gelap dari tombol header.
 pub(super) unsafe fn toggle_theme(h: HWND, ui: &UiCell) {
-    let dark = {
-        let mut u = ui.borrow_mut();
-        u.dark = !u.dark;
-        crate::theme::set_dark(u.dark);
-        u.theme.refresh();
-        u.dark
-    };
-    apply_titlebar(h, dark);
-    redraw_all(h, ui);
-    let msg = if dark {
-        "Dark mode on."
-    } else {
-        "Light mode on."
+    let dark = !crate::theme::is_dark();
+    let mode = ThemeMode::for_selection(dark, system_apps_dark());
+    ui.borrow_mut().theme_mode = mode;
+    apply_theme(h, ui, dark);
+    let msg = match mode {
+        ThemeMode::System => "Following Windows theme.",
+        ThemeMode::Dark => "Dark mode on.",
+        ThemeMode::Light => "Light mode on.",
     };
     set_status(h, ui, msg, false);
 }
