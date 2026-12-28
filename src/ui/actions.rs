@@ -1204,6 +1204,11 @@ pub(super) unsafe fn toggle_theme(h: HWND, ui: &UiCell) {
         u.dark
     };
     apply_titlebar(h, dark);
+    // Windows 10 sometimes defers the new color until the active state changes.
+    // Force a title bar repaint by toggling activation, then restore it without moving focus.
+    let active = GetForegroundWindow() == h;
+    SendMessageW(h, WM_NCACTIVATE, (!active) as WPARAM, 0);
+    SendMessageW(h, WM_NCACTIVATE, active as WPARAM, 0);
     redraw_all(h, ui);
     let msg = if dark {
         "Dark mode on."

@@ -32,6 +32,7 @@ pub const WM_SHOWWINDOW: u32 = 0x0018;
 pub const WM_SETFONT: u32 = 0x0030;
 pub const WM_DRAWITEM: u32 = 0x002B;
 pub const WM_NCDESTROY: u32 = 0x0082;
+pub const WM_NCACTIVATE: u32 = 0x0086;
 pub const WM_KEYDOWN: u32 = 0x0100;
 pub const WM_KEYUP: u32 = 0x0101;
 pub const WM_SYSKEYDOWN: u32 = 0x0104;
